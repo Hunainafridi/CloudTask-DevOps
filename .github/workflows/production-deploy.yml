@@ -1,0 +1,158 @@
+name: CloudTask Production CI-CD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudtask-production
+  cancel-in-progress: false
+
+jobs:
+
+  test-and-publish:
+    name: Test, Build and Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Validate Python code
+        run: python -m py_compile backend/app.py
+
+      - name: Validate Bash scripts
+        run: |
+          bash -n scripts/backup.sh
+          bash -n scripts/restore.sh
+          bash -n scripts/health-check.sh
+          bash -n scripts/deploy.sh
+
+      - name: Prepare test environment
+        run: cp .env.example .env
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Build application
+        run: docker compose build backend
+
+      - name: Start test infrastructure
+        run: |
+          docker compose up -d --no-build \
+            --wait --wait-timeout 120
+
+      - name: Test application health
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 \
+            http://localhost/health
+
+      - name: Test Task API
+        run: |
+          curl -fsS -X POST \
+            http://localhost/api/tasks \
+            -H "Content-Type: application/json" \
+            -d '{"title":"CI Test","description":"Automated test"}'
+
+          curl -fsS http://localhost/api/tasks
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish tested Docker image
+        run: |
+          IMAGE="ghcr.io/hunainafridi/cloudtask-devops"
+          SOURCE=$(docker compose images -q backend | head -n 1)
+
+          docker tag "$SOURCE" "$IMAGE:${GITHUB_SHA}"
+          docker tag "$SOURCE" "$IMAGE:latest"
+
+          docker push "$IMAGE:${GITHUB_SHA}"
+          docker push "$IMAGE:latest"
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Cleanup test infrastructure
+        if: always()
+        run: docker compose down -v
+
+  deploy:
+    name: Deploy to AWS EC2
+    needs: test-and-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    if: github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Deploy application using SSM
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          PARAMETERS=$(jq -nc \
+            --arg command "sudo -u ubuntu -H /home/ubuntu/projects/CloudTask-DevOps/scripts/deploy.sh ${GITHUB_SHA}" \
+            '{commands:[$command],executionTimeout:["600"]}')
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters "$PARAMETERS" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM Command ID: $COMMAND_ID"
+
+          for attempt in $(seq 1 100); do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --query Status \
+              --output text 2>/dev/null || true)
+
+            case "$STATUS" in
+              Success|Failed|Cancelled|TimedOut)
+                break
+                ;;
+            esac
+
+            sleep 7
+          done
+
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$INSTANCE_ID" \
+            --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' \
+            --output json
+
+          test "$STATUS" = "Success"
