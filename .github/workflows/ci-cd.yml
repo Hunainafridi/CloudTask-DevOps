@@ -1,0 +1,75 @@
+name: CloudTask DevOps CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate Python syntax
+        run: python -m py_compile backend/app.py
+
+      - name: Validate Bash scripts
+        run: |
+          bash -n scripts/backup.sh
+          bash -n scripts/restore.sh
+          bash -n scripts/health-check.sh
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Build Docker images
+        run: docker compose build
+
+      - name: Start application
+        run: |
+          docker compose up -d --wait --wait-timeout 120
+
+      - name: Check container status
+        run: docker compose ps
+
+      - name: Test application health
+        run: |
+          curl --fail --retry 5 --retry-delay 3 \
+            http://localhost/health
+
+      - name: Test task creation
+        run: |
+          curl --fail -X POST http://localhost/api/tasks \
+            -H "Content-Type: application/json" \
+            -d '{"title":"CI Test Task","description":"GitHub Actions Test"}'
+
+      - name: Test task retrieval
+        run: |
+          curl --fail http://localhost/api/tasks
+
+      - name: Display logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Cleanup test environment
+        if: always()
+        run: docker compose down -v

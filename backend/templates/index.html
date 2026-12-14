@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CloudTask | DevOps Project</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header>
+    <h1>CloudTask</h1>
+    <p>Containerized Task Management System</p>
+    <span id="status">Checking database...</span>
+</header>
+
+<main>
+    <section class="task-form">
+        <h2>Create New Task</h2>
+        <input id="title" placeholder="Task title" maxlength="255">
+        <textarea id="description" placeholder="Task description"></textarea>
+        <button onclick="addTask()">Add Task</button>
+    </section>
+
+    <section class="dashboard">
+        <div class="stat">
+            <h2 id="total">0</h2>
+            <p>Total Tasks</p>
+        </div>
+        <div class="stat">
+            <h2 id="completed">0</h2>
+            <p>Completed</p>
+        </div>
+        <div class="stat">
+            <h2 id="pending">0</h2>
+            <p>Pending</p>
+        </div>
+    </section>
+
+    <h2>My Tasks</h2>
+    <div id="tasks"></div>
+</main>
+
+<footer>
+    CloudTask | Docker | Flask | PostgreSQL | AWS
+</footer>
+
+<script>
+async function api(url, options = {}) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+        throw new Error("Request failed: " + response.status);
+    }
+    return response.json();
+}
+
+async function checkHealth() {
+    const status = document.getElementById("status");
+
+    try {
+        await api("/health");
+        status.textContent = "Database Connected";
+        status.style.color = "#22c55e";
+    } catch {
+        status.textContent = "Database Offline";
+        status.style.color = "#ef4444";
+    }
+}
+
+async function loadTasks() {
+    try {
+        const tasks = await api("/api/tasks");
+        const container = document.getElementById("tasks");
+        container.replaceChildren();
+
+        document.getElementById("total").textContent = tasks.length;
+        document.getElementById("completed").textContent =
+            tasks.filter(t => t.completed).length;
+        document.getElementById("pending").textContent =
+            tasks.filter(t => !t.completed).length;
+
+        tasks.forEach(task => {
+            const card = document.createElement("div");
+            card.className = "task";
+
+            const title = document.createElement("h3");
+            title.textContent = task.title;
+
+            const description = document.createElement("p");
+            description.textContent = task.description || "";
+
+            const status = document.createElement("p");
+            status.textContent = task.completed ? "Completed" : "Pending";
+
+            const complete = document.createElement("button");
+            complete.textContent = task.completed ? "Reopen" : "Complete";
+            complete.onclick = () => updateTask(task.id);
+
+            const remove = document.createElement("button");
+            remove.textContent = "Delete";
+            remove.className = "danger";
+            remove.onclick = () => deleteTask(task.id);
+
+            card.append(title, description, status, complete, remove);
+            container.appendChild(card);
+        });
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+async function addTask() {
+    const title = document.getElementById("title");
+    const description = document.getElementById("description");
+
+    if (!title.value.trim()) {
+        alert("Enter a task title");
+        return;
+    }
+
+    try {
+        await api("/api/tasks", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                title: title.value,
+                description: description.value
+            })
+        });
+
+        title.value = "";
+        description.value = "";
+        loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function updateTask(id) {
+    try {
+        await api(`/api/tasks/${id}`, {method: "PUT"});
+        loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function deleteTask(id) {
+    if (!confirm("Delete this task?")) return;
+
+    try {
+        await api(`/api/tasks/${id}`, {method: "DELETE"});
+        loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+checkHealth();
+loadTasks();
+setInterval(checkHealth, 15000);
+</script>
+
+</body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CloudTask | DevOps Project</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header>
+    <h1>CloudTask</h1>
+    <p>Containerized Task Management System</p>
+    <span id="status">Checking database...</span>
+</header>
+
+<main>
+    <section class="task-form">
+        <h2>Create New Task</h2>
+        <input id="title" placeholder="Task title" maxlength="255">
+        <textarea id="description" placeholder="Task description"></textarea>
+        <button onclick="addTask()">Add Task</button>
+    </section>
+
+    <section class="dashboard">
+        <div class="stat">
+            <h2 id="total">0</h2>
+            <p>Total Tasks</p>
+        </div>
+        <div class="stat">
+            <h2 id="completed">0</h2>
+            <p>Completed</p>
+        </div>
+        <div class="stat">
+            <h2 id="pending">0</h2>
+            <p>Pending</p>
+        </div>
+    </section>
+
+    <h2>My Tasks</h2>
+    <div id="tasks"></div>
+</main>
+
+<footer>
+    CloudTask | Docker | Flask | PostgreSQL | AWS
+</footer>
+
+<script>
+async function api(url, options = {}) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+        throw new Error("Request failed: " + response.status);
+    }
+    return response.json();
+}
+
+async function checkHealth() {
+    const status = document.getElementById("status");
+
+    try {
+        await api("/health");
+        status.textContent = "Database Connected";
+        status.style.color = "#22c55e";
+    } catch {
+        status.textContent = "Database Offline";
+        status.style.color = "#ef4444";
+    }
+}
+
+async function loadTasks() {
+    try {
+        const tasks = await api("/api/tasks");
+        const container = document.getElementById("tasks");
+        container.replaceChildren();
+
+        document.getElementById("total").textContent = tasks.length;
+        document.getElementById("completed").textContent =
+            tasks.filter(t => t.completed).length;
+        document.getElementById("pending").textContent =
+            tasks.filter(t => !t.completed).length;
+
+        tasks.forEach(task => {
+            const card = document.createElement("div");
+            card.className = "task";
+
+            const title = document.createElement("h3");
+            title.textContent = task.title;
+
+            const description = document.createElement("p");
+            description.textContent = task.description || "";
+
+            const status = document.createElement("p");
+            status.textContent = task.completed ? "Completed" : "Pending";
+
+            const complete = document.createElement("button");
+            complete.textContent = task.completed ? "Reopen" : "Complete";
+            complete.onclick = () => updateTask(task.id);
+
+            const remove = document.createElement("button");
+            remove.textContent = "Delete";
+            remove.className = "danger";
+            remove.onclick = () => deleteTask(task.id);
+
+            card.append(title, description, status, complete, remove);
+            container.appendChild(card);
+        });
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+async function addTask() {
+    const title = document.getElementById("title");
+    const description = document.getElementById("description");
+
+    if (!title.value.trim()) {
+        alert("Enter a task title");
+        return;
+    }
+
+    try {
+        await api("/api/tasks", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                title: title.value,
+                description: description.value
+            })
+        });
+
+        title.value = "";
+        description.value = "";
+        loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function updateTask(id) {
+    try {
+        await api(`/api/tasks/${id}`, {method: "PUT"});
+        loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function deleteTask(id) {
+    if (!confirm("Delete this task?")) return;
+
+    try {
+        await api(`/api/tasks/${id}`, {method: "DELETE"});
+        loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+checkHealth();
+loadTasks();
+setInterval(checkHealth, 15000);
+</script>
+
+</body>
+</html>

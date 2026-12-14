@@ -1,0 +1,14 @@
+__pycache__
+*.pyc
+.env
+.git
+.venv__pycache__
+*.pyc
+.env
+.git
+.venv
+
+*.bak
+.env.*
+*.pem
+*.key
