@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
+umask 077
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REGISTRY="ghcr.io/hunainafridi/cloudtask-devops"
@@ -13,59 +14,90 @@ if [[ ! "$VERSION" =~ ^[a-f0-9]{40}$ ]]; then
     exit 1
 fi
 
+exec 9>.deploy.lock
+flock -n 9 || {
+    echo "Another deployment is running."
+    exit 1
+}
+
 IMAGE="$REGISTRY:$VERSION"
+ROLLBACK_IMAGE="cloudtask-backend:rollback"
+
+unset CLOUDTASK_IMAGE
+
+compose() {
+    docker compose \
+        --env-file .env \
+        --env-file .deploy.env "$@"
+}
+
+save_image() {
+    printf 'CLOUDTASK_IMAGE=%s\n' "$1" > .deploy.env.tmp
+    mv .deploy.env.tmp .deploy.env
+}
+
+check_health() {
+    curl -fsS \
+        --max-time 10 \
+        --retry 5 \
+        --retry-all-errors \
+        --retry-delay 3 \
+        http://localhost/health
+}
 
 echo "======================================"
 echo " CLOUDTASK AUTOMATED DEPLOYMENT"
 echo "======================================"
-echo "Image: $IMAGE"
+echo "Version: $VERSION"
 echo "Date: $(date)"
+
+echo "[1/6] Saving previous image..."
 
 PREVIOUS_IMAGE=$(docker inspect \
     --format '{{.Image}}' cloudtask-backend)
 
-ROLLBACK_IMAGE="cloudtask-backend:rollback"
-
 docker tag "$PREVIOUS_IMAGE" "$ROLLBACK_IMAGE"
 
-echo "[1/5] Pulling Docker image..."
+echo "[2/6] Pulling new image..."
 docker pull "$IMAGE"
 
-echo "[2/5] Validating configuration..."
-export CLOUDTASK_IMAGE="$IMAGE"
-docker compose config --quiet
-
 rollback() {
-    echo "Deployment failed. Rolling back..."
+    echo "Deployment failed. Starting rollback..."
 
-    export CLOUDTASK_IMAGE="$ROLLBACK_IMAGE"
+    save_image "$ROLLBACK_IMAGE"
 
-    docker compose up -d \
-        --no-build --no-deps --wait backend
+    if compose up -d --no-build --no-deps \
+        --wait --wait-timeout 120 backend \
+        && compose restart nginx \
+        && check_health; then
 
-    docker compose restart nginx
+        echo "Rollback successful."
+    else
+        echo "ERROR: Rollback failed. Manual recovery required."
+    fi
 
-    curl -fsS --retry 5 --retry-delay 3 \
-        http://localhost/health
-
-    echo "Previous application restored."
     exit 1
 }
 
-echo "[3/5] Deploying backend..."
+echo "[3/6] Updating deployment configuration..."
+save_image "$IMAGE"
 
-docker compose up -d \
-    --no-build --no-deps --wait backend || rollback
+compose config --quiet || rollback
 
-echo "[4/5] Restarting Nginx..."
-docker compose restart nginx || rollback
+echo "[4/6] Deploying backend..."
 
-echo "[5/5] Checking application health..."
+compose up -d \
+    --no-build \
+    --no-deps \
+    --wait \
+    --wait-timeout 120 backend || rollback
 
-curl -fsS --retry 5 --retry-delay 3 \
-    http://localhost/health || rollback
+echo "[5/6] Restarting Nginx..."
+compose restart nginx || rollback
+
+echo "[6/6] Checking application health..."
+check_health || rollback
 
 echo
-echo "Deployment successful!"
-docker compose ps
-
+echo "Deployment completed successfully."
+compose ps

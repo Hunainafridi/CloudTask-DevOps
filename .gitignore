@@ -11,3 +11,6 @@ logs/
 *.pem
 *.key
 .gitignorenano
+.deploy.env
+.deploy.env.tmp
+.deploy.lock
