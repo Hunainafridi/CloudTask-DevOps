@@ -71,7 +71,55 @@ jobs:
 
           curl -fsS http://localhost/api/tasks
 
+      - name: Tag tested image for scanning
+        run: |
+          SOURCE=$(docker compose images -q backend | head -n 1)
+          test -n "$SOURCE"
+          docker tag "$SOURCE" cloudtask-security:production
+
+      - name: Scan source security
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Production image security gate
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: cloudtask-security:production
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: table
+          exit-code: '1'
+
+      - name: Generate security report
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: cloudtask-security:production
+          scanners: vuln
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          format: json
+          output: production-security-report.json
+          exit-code: '0'
+
+      - name: Upload security report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-security-report
+          path: production-security-report.json
+          retention-days: 7
+
       - name: Login to GHCR
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -79,6 +127,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish tested Docker image
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
         run: |
           IMAGE="ghcr.io/hunainafridi/cloudtask-devops"
           SOURCE=$(docker compose images -q backend | head -n 1)
