@@ -14,7 +14,8 @@ COPY requirements.txt .
 
 RUN python -m pip install --upgrade pip "setuptools>=78.1.1" \
     && python -m pip install -r requirements.txt \
-    && python -m pip check
+    && python -m pip check \
+    && python -m pip uninstall -y pip setuptools
 
 RUN useradd --create-home appuser
 
