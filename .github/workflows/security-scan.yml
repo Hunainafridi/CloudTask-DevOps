@@ -27,7 +27,7 @@ jobs:
           docker build -t cloudtask-security:scan ./backend
 
       - name: Scan source code
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -38,7 +38,7 @@ jobs:
 
       - name: Scan Docker image
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: cloudtask-security:scan
@@ -50,7 +50,7 @@ jobs:
 
       - name: Generate vulnerability report
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: cloudtask-security:scan
