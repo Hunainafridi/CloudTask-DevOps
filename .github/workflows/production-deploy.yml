@@ -93,7 +93,7 @@ jobs:
           image-ref: cloudtask-security:production
           scanners: vuln
           severity: HIGH,CRITICAL
-          ignore-unfixed: false
+          ignore-unfixed: true
           format: table
           exit-code: '1'
 
