@@ -165,3 +165,47 @@ Demonstrate practical DevOps engineering skills,
 cloud infrastructure, containerization, automation,
 networking, monitoring and continuous integration.
 
+
+## Project Achievements
+
+- Three-tier application deployed on AWS EC2.
+- Automated CI/CD using GitHub Actions.
+- Docker images published to GitHub Container Registry.
+- AWS authentication using IAM and GitHub OIDC.
+- Remote deployment using AWS Systems Manager.
+- PostgreSQL persistent database storage.
+- Encrypted AWS S3 database backups.
+- Successful disaster recovery with all 3 records restored.
+- CloudWatch infrastructure monitoring and SNS notifications.
+- Automated health checks using Bash and Cron.
+- Trivy container vulnerability scanning.
+- Eight Bash scripts successfully syntax-validated.
+
+## Infrastructure Verification
+
+| Metric | Verified Result |
+|---|---|
+| Infrastructure Audit | PASSED |
+| Failed Audit Checks | 0 |
+| Container Memory Usage | 49.36 MiB |
+| Available Server RAM | 503 MiB |
+| Root Disk Usage | 46% |
+| S3 Disaster Recovery | PASSED |
+| Restored Records | 3/3 |
+| Application Health | Healthy |
+
+## Security and Limitations
+
+The standalone Trivy workflow has passed.
+Production security gate enforcement requires final validation.
+Automatic application rollback is implemented but requires testing.
+This project is a DevOps learning and portfolio environment.
+
+## Author
+
+**Hunain Afridi**
+
+Cloud & DevOps Engineering
+
+GitHub: https://github.com/Hunainafridi
+
