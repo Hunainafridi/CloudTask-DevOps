@@ -1,12 +1,10 @@
 name: CloudTask Production CI-CD
 
 on:
- push:
-    branches:
-      - main push:
+  workflow_dispatch:
+  push:
     branches:
       - main
-  workflow_dispatch:
 
 permissions:
   contents: read
