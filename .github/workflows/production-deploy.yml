@@ -118,6 +118,7 @@ jobs:
           retention-days: 7
 
       - name: Login to GHCR
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -125,6 +126,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish tested Docker image
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
         run: |
           IMAGE="ghcr.io/hunainafridi/cloudtask-devops"
           SOURCE=$(docker compose images -q backend | head -n 1)
