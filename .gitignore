@@ -14,3 +14,4 @@ logs/
 .deploy.env
 .deploy.env.tmp
 .deploy.lock
+recovery/

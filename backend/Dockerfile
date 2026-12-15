@@ -12,9 +12,11 @@ RUN apt-get update \
 
 COPY requirements.txt .
 
-RUN python -m pip install --upgrade pip "setuptools>=78.1.1" \
+RUN python -m pip install --upgrade pip \
     && python -m pip install -r requirements.txt \
-    && python -m pip check
+    && python -m pip install --upgrade "setuptools>=78.1.1" \
+    && python -m pip check \
+    && python -m pip show setuptools
 
 RUN useradd --create-home appuser
 
